@@ -3,8 +3,11 @@
   "displayName": "Codex Bridge",
   "version": "1.1.0",
   "author": {
-    "name": "Brinkzee"
+    "name": "Brinkzee",
+    "url": "https://github.com/Brinkzee"
   },
+  "homepage": "https://github.com/Brinkzee/agy-codex-bridge",
+  "repository": "https://github.com/Brinkzee/agy-codex-bridge",
   "description": "Zero-dependency bridge between Google Antigravity and local OpenAI Codex CLI for multi-turn discussions, async coding delegation, read-only code review, and explicit /codex-swarm hybrid delivery.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [

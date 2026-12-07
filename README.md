@@ -27,7 +27,7 @@ It enables:
 
 ### Option 1: Install via Antigravity CLI
 ```bash
-agy plugin install https://github.com/<your-username>/agy-codex-bridge
+agy plugin install https://github.com/Brinkzee/agy-codex-bridge
 ```
 
 ### Option 2: Manual Local Install
@@ -35,11 +35,11 @@ Clone or copy this directory into your global Antigravity plugins folder:
 
 - **Windows (PowerShell)**:
   ```powershell
-  git clone https://github.com/<your-username>/agy-codex-bridge "$env:USERPROFILE\.gemini\config\plugins\codex-bridge"
+  git clone https://github.com/Brinkzee/agy-codex-bridge "$env:USERPROFILE\.gemini\config\plugins\codex-bridge"
   ```
 - **macOS / Linux**:
   ```bash
-  git clone https://github.com/<your-username>/agy-codex-bridge ~/.gemini/config/plugins/codex-bridge
+  git clone https://github.com/Brinkzee/agy-codex-bridge ~/.gemini/config/plugins/codex-bridge
   ```
 
 Reload or restart Antigravity (or toggle the plugin in **Customizations → Plugins**) and start a new conversation.
