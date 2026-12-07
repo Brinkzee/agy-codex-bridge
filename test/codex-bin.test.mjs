@@ -1,0 +1,101 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+
+import { resolveCodexBinary } from '../src/lib/codex-bin.mjs';
+
+test('prefers CODEX_BIN env override when file exists', () => {
+  const customPath = 'D:\\tools\\codex.exe';
+  const result = resolveCodexBinary({
+    env: { CODEX_BIN: customPath },
+    existsSync: (p) => p === customPath,
+    pathLookup: () => 'C:\\from-path\\codex.exe',
+    homeDir: 'C:\\Users\\Test',
+    platform: 'win32'
+  });
+
+  assert.deepEqual(result, { path: customPath, source: 'env' });
+});
+
+test('uses PATH lookup when CODEX_BIN is unset', () => {
+  const pathHit = 'C:\\npm\\codex.cmd';
+  const result = resolveCodexBinary({
+    env: {},
+    existsSync: (p) => p === pathHit,
+    pathLookup: () => pathHit,
+    homeDir: 'C:\\Users\\Test',
+    platform: 'win32'
+  });
+
+  assert.deepEqual(result, { path: pathHit, source: 'path' });
+});
+
+test('falls back to ~/.codex/plugins/.plugin-appserver/codex.exe', () => {
+  const expected = path.join('C:\\Users\\Test', '.codex', 'plugins', '.plugin-appserver', 'codex.exe');
+  const result = resolveCodexBinary({
+    env: {},
+    existsSync: (p) => p === expected,
+    pathLookup: () => null,
+    homeDir: 'C:\\Users\\Test',
+    platform: 'win32'
+  });
+
+  assert.deepEqual(result, { path: expected, source: 'plugin-appserver' });
+});
+
+test('falls back to CODEX_CLI_PATH parsed from ~/.codex/config.toml', () => {
+  const configPath = path.join('C:\\Users\\Test', '.codex', 'config.toml');
+  const tomlTarget = 'C:\\Program Files\\WindowsApps\\OpenAI.Codex_26.1201\\app\\resources\\codex.exe';
+  const result = resolveCodexBinary({
+    env: {},
+    existsSync: (p) => p === configPath || p === tomlTarget,
+    readFileSync: (p) => {
+      assert.equal(p, configPath);
+      return `CODEX_CLI_PATH = '${tomlTarget}'\n`;
+    },
+    pathLookup: () => null,
+    homeDir: 'C:\\Users\\Test',
+    platform: 'win32'
+  });
+
+  assert.deepEqual(result, { path: tomlTarget, source: 'config-toml' });
+});
+
+test('falls back to newest WindowsApps OpenAI.Codex package', () => {
+  const appsDir = 'C:\\Program Files\\WindowsApps';
+  const oldBin = path.join(appsDir, 'OpenAI.Codex_26.1100.1.0_x64__abc', 'app', 'resources', 'codex.exe');
+  const newBin = path.join(appsDir, 'OpenAI.Codex_26.1201.5006.0_x64__abc', 'app', 'resources', 'codex.exe');
+
+  const result = resolveCodexBinary({
+    env: {},
+    existsSync: (p) => p === appsDir || p === oldBin || p === newBin,
+    readFileSync: () => '',
+    readdirSync: () => [
+      'OpenAI.Codex_26.1100.1.0_x64__abc',
+      'OpenAI.CodexPrimaryRuntime.v26-1205',
+      'OpenAI.Codex_26.1201.5006.0_x64__abc'
+    ],
+    pathLookup: () => null,
+    homeDir: 'C:\\Users\\Test',
+    windowsAppsDir: appsDir,
+    platform: 'win32'
+  });
+
+  assert.deepEqual(result, { path: newBin, source: 'windowsapps' });
+});
+
+test('throws actionable error when no codex binary is found', () => {
+  assert.throws(
+    () =>
+      resolveCodexBinary({
+        env: {},
+        existsSync: () => false,
+        readFileSync: () => '',
+        readdirSync: () => [],
+        pathLookup: () => null,
+        homeDir: 'C:\\Users\\Test',
+        platform: 'win32'
+      }),
+    /CODEX_BIN|@openai\/codex/
+  );
+});

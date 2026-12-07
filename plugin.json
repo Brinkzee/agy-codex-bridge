@@ -1,0 +1,11 @@
+{
+  "name": "codex-bridge",
+  "displayName": "Codex Bridge",
+  "version": "1.0.0",
+  "description": "Bridge between Antigravity main agent and local OpenAI Codex CLI for multi-turn technical discussions, async long-running coding delegation, and end-of-task code reviews.",
+  "suggestedPrompts": [
+    "Ask Codex to discuss architecture tradeoffs for this change",
+    "Delegate this multi-file refactoring task to Codex and wait for completion",
+    "Have Codex review all uncommitted changes before finishing"
+  ]
+}
