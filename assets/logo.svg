@@ -1,36 +1,45 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" fill="none">
   <defs>
-    <linearGradient id="bridgeArc" x1="64" y1="184" x2="188" y2="74" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#2DD4BF"/>
-      <stop offset="50%" stop-color="#38BDF8"/>
-      <stop offset="100%" stop-color="#A855F7"/>
+    <linearGradient id="bridgeArc" x1="66" y1="184" x2="182" y2="74" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="50%" stop-color="#2DD4BF"/>
+      <stop offset="100%" stop-color="#10A37F"/>
     </linearGradient>
-    <linearGradient id="agyRing" x1="34" y1="138" x2="114" y2="218" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#2DD4BF"/>
-      <stop offset="100%" stop-color="#38BDF8"/>
+    <linearGradient id="agyRing" x1="32" y1="136" x2="112" y2="216" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#818CF8"/>
     </linearGradient>
-    <linearGradient id="codexRing" x1="126" y1="34" x2="224" y2="126" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#6366F1"/>
-      <stop offset="100%" stop-color="#A855F7"/>
+    <linearGradient id="gptTile" x1="126" y1="32" x2="220" y2="126" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10A37F"/>
+      <stop offset="100%" stop-color="#0D9488"/>
     </linearGradient>
   </defs>
 
   <!-- Subtle return arc (bidirectional collaboration) -->
-  <path d="M 102 192 Q 166 186 184 128" stroke="#0F172A" stroke-width="14" stroke-linecap="round" opacity="0.72"/>
-  <path d="M 102 192 Q 166 186 184 128" stroke="url(#bridgeArc)" stroke-width="6" stroke-linecap="round" stroke-dasharray="10 10" opacity="0.9"/>
+  <path d="M 102 192 Q 162 186 180 134" stroke="#0F172A" stroke-width="14" stroke-linecap="round" opacity="0.72"/>
+  <path d="M 102 192 Q 162 186 180 134" stroke="url(#bridgeArc)" stroke-width="6" stroke-linecap="round" stroke-dasharray="10 10" opacity="0.92"/>
 
-  <!-- Main rising bridge arc with graphite outline for light/dark contrast -->
-  <path d="M 74 140 Q 82 78 134 78" stroke="#0F172A" stroke-width="24" stroke-linecap="round"/>
-  <path d="M 74 140 Q 82 78 134 78" stroke="url(#bridgeArc)" stroke-width="13" stroke-linecap="round"/>
+  <!-- Main rising bridge arc with graphite outline for light/dark theme contrast -->
+  <path d="M 72 138 Q 80 78 130 78" stroke="#0F172A" stroke-width="24" stroke-linecap="round"/>
+  <path d="M 72 138 Q 80 78 130 78" stroke="url(#bridgeArc)" stroke-width="13" stroke-linecap="round"/>
 
   <!-- Bottom-left Antigravity Node -->
-  <circle cx="74" cy="178" r="42" fill="#0F172A" stroke="url(#agyRing)" stroke-width="8"/>
-  <!-- Crisp 4-point star spark -->
-  <path d="M 74 152 L 81 171 L 100 178 L 81 185 L 74 204 L 67 185 L 48 178 L 67 171 Z" fill="#38BDF8"/>
+  <circle cx="72" cy="178" r="40" fill="#0F172A" stroke="url(#agyRing)" stroke-width="8"/>
+  <path d="M 72 153 L 79 171 L 97 178 L 79 185 L 72 203 L 65 185 L 47 178 L 65 171 Z" fill="#38BDF8"/>
 
-  <!-- Top-right Codex CLI Terminal Node -->
-  <rect x="128" y="34" width="96" height="90" rx="22" fill="#0F172A" stroke="url(#codexRing)" stroke-width="8"/>
-  <!-- Bold >_ CLI prompt glyph (high contrast down to 24px) -->
-  <path d="M 152 63 L 170 79 L 152 95" stroke="#F8FAFC" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
-  <line x1="178" y1="95" x2="202" y2="95" stroke="#38BDF8" stroke-width="11" stroke-linecap="round"/>
+  <!-- Top-right Mini GPT App Icon Tile (Emerald rounded square + 6-petal interwoven knot) -->
+  <rect x="128" y="32" width="92" height="92" rx="24" fill="url(#gptTile)" stroke="#0F172A" stroke-width="7"/>
+  <g transform="translate(174, 78) scale(1.16)" stroke="#FFFFFF" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M -4.16 -7.2 L 10 -7.2 A 8.17 8.17 0 1 0 2.92 -19.46 L -4.16 -7.2" transform="rotate(0)"/>
+    <path d="M -4.16 -7.2 L 10 -7.2 A 8.17 8.17 0 1 0 2.92 -19.46 L -4.16 -7.2" transform="rotate(60)"/>
+    <path d="M -4.16 -7.2 L 10 -7.2 A 8.17 8.17 0 1 0 2.92 -19.46 L -4.16 -7.2" transform="rotate(120)"/>
+    <path d="M -4.16 -7.2 L 10 -7.2 A 8.17 8.17 0 1 0 2.92 -19.46 L -4.16 -7.2" transform="rotate(180)"/>
+    <path d="M -4.16 -7.2 L 10 -7.2 A 8.17 8.17 0 1 0 2.92 -19.46 L -4.16 -7.2" transform="rotate(240)"/>
+    <path d="M -4.16 -7.2 L 10 -7.2 A 8.17 8.17 0 1 0 2.92 -19.46 L -4.16 -7.2" transform="rotate(300)"/>
+  </g>
+
+  <!-- Compact CLI >_ badge docked at bottom-right of the GPT tile -->
+  <rect x="176" y="96" width="52" height="36" rx="10" fill="#0F172A" stroke="#34D399" stroke-width="4.5"/>
+  <path d="M 189 107 L 198 114 L 189 121" stroke="#F8FAFC" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <line x1="203" y1="121" x2="215" y2="121" stroke="#34D399" stroke-width="4.8" stroke-linecap="round"/>
 </svg>
