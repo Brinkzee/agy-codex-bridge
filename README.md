@@ -4,6 +4,10 @@
   <img src="./assets/logo.svg" alt="Codex Bridge Logo" width="112" height="112" />
 </p>
 
+<p align="center">
+  <strong>English</strong> | <a href="./README.zh-CN.md">简体中文</a>
+</p>
+
 **Codex Bridge** is a zero-dependency Google Antigravity (AGY) plugin that connects your Antigravity agent to your local **OpenAI Codex CLI** over a lightweight Stdio MCP server (`codex-bridge_codex`).
 
 It enables:
