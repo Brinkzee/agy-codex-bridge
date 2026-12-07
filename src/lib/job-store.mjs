@@ -1,10 +1,88 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 
 import { resolveCodexBinary } from './codex-bin.mjs';
 import { parseCodexJsonl } from './jsonl-parser.mjs';
+
+export function resolveDefaultDataDir(options = {}) {
+  const env = options.env ?? process.env;
+  const envDir = (env.CODEX_BRIDGE_DATA_DIR || '').trim();
+  if (envDir) return path.resolve(envDir);
+  const homeDir = options.homeDir ?? os.homedir();
+  if (homeDir) {
+    return path.resolve(homeDir, '.gemini', 'antigravity', 'plugin_data', 'codex-bridge');
+  }
+  return path.resolve(os.tmpdir(), 'codex-bridge-data');
+}
+
+function resolveWindowsCmdShimTarget(cmdPath) {
+  try {
+    const content = fs.readFileSync(cmdPath, 'utf8');
+    const dir = path.dirname(cmdPath);
+    // Standard npm/pnpm/yarn Windows shims reference "%dp0%\...\<entry>.(js|mjs|cjs|exe)"
+    const match = content.match(/"%(?:dp0|~dp0)%(?:\\|\/)([^"\r\n]+\.(?:m?js|cjs|exe))"/i);
+    if (!match) return null;
+    const target = path.resolve(dir, match[1]);
+    if (!fs.existsSync(target)) return null;
+    if (/\.exe$/i.test(target)) {
+      return { command: target, prefixArgs: [] };
+    }
+    return { command: process.execPath, prefixArgs: [target] };
+  } catch {
+    return null;
+  }
+}
+
+function escapeWinCmdArgForCmdExe(arg) {
+  const s = String(arg);
+  if (/[\r\n]/.test(s)) {
+    throw new Error('Arguments passed to a Windows .cmd/.bat shim cannot contain newlines.');
+  }
+  if (!s) return '""';
+  // Quote for C runtime argv, then escape cmd.exe metacharacters outside quotes and neutralize %.
+  const cEscaped = s.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1');
+  const quoted = `"${cEscaped}"`;
+  // Inside cmd.exe /c, double quotes protect &|<>^() EXCEPT %VAR% expansion.
+  // Replace % with ^% outside quotes by splitting around %: "a"^%"b" prevents env expansion
+  // while keeping all other chars safely inside double quotes.
+  return quoted.replace(/%/g, '"^%"');
+}
+
+function buildSpawnCommand(binInfo, codexArgs, platform = process.platform, env = process.env) {
+  const fullArgs = [...(binInfo.prefixArgs || []), ...codexArgs];
+  if (
+    platform === 'win32' &&
+    (!binInfo.prefixArgs || binInfo.prefixArgs.length === 0) &&
+    /\.(cmd|bat)$/i.test(binInfo.path)
+  ) {
+    const unwrapped = resolveWindowsCmdShimTarget(binInfo.path);
+    if (unwrapped) {
+      return {
+        command: unwrapped.command,
+        args: [...unwrapped.prefixArgs, ...fullArgs],
+        spawnOptions: {}
+      };
+    }
+    const comspec = env.ComSpec || 'cmd.exe';
+    const commandLine = [
+      escapeWinCmdArgForCmdExe(binInfo.path),
+      ...fullArgs.map(escapeWinCmdArgForCmdExe)
+    ].join(' ');
+    return {
+      command: comspec,
+      args: ['/d', '/v:off', '/s', '/c', `"${commandLine}"`],
+      spawnOptions: { windowsVerbatimArguments: true }
+    };
+  }
+  return {
+    command: binInfo.path,
+    args: fullArgs,
+    spawnOptions: {}
+  };
+}
 
 export function isProcessAlive(pid) {
   if (!pid || typeof pid !== 'number' || pid <= 0) return false;
@@ -16,7 +94,7 @@ export function isProcessAlive(pid) {
   }
 }
 
-export function killProcessTree(pid, platform = process.platform) {
+export function killProcessTree(pid, platform = process.platform, killFn = process.kill) {
   if (!pid || typeof pid !== 'number' || pid <= 0) return;
   if (platform === 'win32') {
     try {
@@ -27,9 +105,16 @@ export function killProcessTree(pid, platform = process.platform) {
     } catch {
       // Fallback to Node kill if taskkill fails or process already exited.
     }
+  } else {
+    try {
+      killFn(-pid, 'SIGTERM');
+      return;
+    } catch {
+      // Fall through to direct PID signal if not a process group leader.
+    }
   }
   try {
-    process.kill(pid, 'SIGTERM');
+    killFn(pid, 'SIGTERM');
   } catch {
     // Already dead.
   }
@@ -97,6 +182,10 @@ export function buildCodexArgs(spec) {
     ephemeral = false,
     lastMessagePath
   } = spec;
+
+  if (worktree && ephemeral) {
+    throw new Error('Cannot combine --worktree with --ephemeral (unsupported by Codex CLI).');
+  }
 
   const extraOpts = [];
   if (model) extraOpts.push('-m', String(model));
@@ -193,9 +282,9 @@ export function buildWaitCommand(pluginRoot, dataDir, jobId) {
 }
 
 export function createJobStore(options = {}) {
-  const dataDir = options.dataDir;
-  if (!dataDir) throw new Error('createJobStore requires dataDir');
-  const pluginRoot = options.pluginRoot || path.resolve(dataDir, '..');
+  if (!options.dataDir) throw new Error('createJobStore requires dataDir');
+  const dataDir = path.resolve(options.dataDir);
+  const pluginRoot = path.resolve(options.pluginRoot || path.resolve(dataDir, '..'));
   const resolveBinary = options.resolveBinary || (() => resolveCodexBinary());
   const env = options.env || process.env;
   const jobsRoot = path.join(dataDir, 'jobs');
@@ -328,7 +417,7 @@ export function createJobStore(options = {}) {
       ...spec,
       lastMessagePath
     });
-    const fullArgs = [...(binInfo.prefixArgs || []), ...codexArgs];
+    const spawnSpec = buildSpawnCommand(binInfo, codexArgs, process.platform, env);
 
     const nowIso = new Date().toISOString();
     const workerName =
@@ -392,11 +481,13 @@ export function createJobStore(options = {}) {
     try {
       eventsFd = fs.openSync(eventsPath, 'a');
       stderrFd = fs.openSync(stderrPath, 'a');
-      child = spawn(binInfo.path, fullArgs, {
+      child = spawn(spawnSpec.command, spawnSpec.args, {
         cwd,
         env,
         stdio: ['pipe', 'pipe', 'pipe'],
-        windowsHide: true
+        windowsHide: true,
+        detached: process.platform !== 'win32',
+        ...spawnSpec.spawnOptions
       });
     } catch (err) {
       closeFds();

@@ -4,7 +4,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { buildCodexArgs, createJobStore } from '../src/lib/job-store.mjs';
+import {
+  buildCodexArgs,
+  createJobStore,
+  killProcessTree,
+  resolveDefaultDataDir
+} from '../src/lib/job-store.mjs';
 
 function makeTempDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -479,4 +484,114 @@ test('monotonic cancelled.flag preserves cancelled status even if meta.json says
 
   const view = store.getJob(jobId);
   assert.equal(view.status, 'cancelled');
+});
+
+test('buildCodexArgs rejects incompatible --worktree + --ephemeral combination', () => {
+  assert.throws(
+    () =>
+      buildCodexArgs({
+        kind: 'delegate',
+        prompt: 'Do work',
+        worktree: true,
+        ephemeral: true,
+        lastMessagePath: 'out.md'
+      }),
+    /worktree.*ephemeral/i
+  );
+});
+
+test('killProcessTree targets negative process group first on POSIX platforms', () => {
+  const calls = [];
+  killProcessTree(4321, 'linux', (pid, sig) => {
+    calls.push([pid, sig]);
+  });
+  assert.deepEqual(calls, [[-4321, 'SIGTERM']]);
+
+  const fallbackCalls = [];
+  killProcessTree(4321, 'darwin', (pid, sig) => {
+    fallbackCalls.push([pid, sig]);
+    if (pid < 0) {
+      const err = new Error('ESRCH');
+      err.code = 'ESRCH';
+      throw err;
+    }
+  });
+  assert.deepEqual(fallbackCalls, [
+    [-4321, 'SIGTERM'],
+    [4321, 'SIGTERM']
+  ]);
+});
+
+test('resolveDefaultDataDir avoids writing inside plugin root directory and normalizes relative overrides', () => {
+  const dir = resolveDefaultDataDir({ homeDir: '/Users/alice', env: {} });
+  assert.ok(path.isAbsolute(dir));
+  assert.ok(dir.includes('plugin_data'));
+  assert.ok(dir.includes('codex-bridge'));
+
+  const relDir = resolveDefaultDataDir({ env: { CODEX_BRIDGE_DATA_DIR: './relative-codex-data' } });
+  assert.ok(path.isAbsolute(relDir));
+  assert.equal(relDir, path.resolve('./relative-codex-data'));
+});
+
+test('launches Windows npm .cmd shim cleanly (unwrapping JS target) and preserves literal % and & metacharacters', async (t) => {
+  if (process.platform !== 'win32') {
+    t.skip('Windows .cmd shim execution test only runs on win32');
+    return;
+  }
+  const tmpDir = makeTempDir('codex cmd shim ');
+  const fakeScript = createFakeCodexScript(tmpDir);
+
+  // Case 1: Standard npm-style .cmd shim pointing to %dp0%\fake-codex.mjs (bypasses cmd.exe completely)
+  const npmShim = path.join(tmpDir, 'codex.cmd');
+  fs.writeFileSync(
+    npmShim,
+    '@ECHO off\r\n"%dp0%\\fake-codex.mjs" %*\r\n',
+    'utf8'
+  );
+
+  const store = createJobStore({
+    dataDir: tmpDir,
+    pluginRoot: tmpDir,
+    resolveBinary: () => ({ path: npmShim, source: 'path' })
+  });
+
+  const dangerousTitle = 'Fix %TEMP% & echo INJECTED | (test)';
+  const res = await store.startJob({
+    kind: 'review',
+    cwd: tmpDir,
+    scope: 'uncommitted',
+    title: dangerousTitle,
+    reasoningEffort: 'low',
+    syncWaitMs: 5000
+  });
+
+  assert.equal(res.status, 'completed', `unexpected error: ${res.error}`);
+  const payload = JSON.parse(res.reply);
+  assert.ok(payload.args.includes(dangerousTitle), `title altered: ${JSON.stringify(payload.args)}`);
+  assert.ok(payload.args.includes('model_reasoning_effort="low"'));
+
+  // Case 2: Non-standard custom .cmd wrapper (runs via cmd.exe /d /v:off /s /c) must still preserve % and &
+  const customShim = path.join(tmpDir, 'custom-codex.cmd');
+  fs.writeFileSync(customShim, `@echo off\r\n"${process.execPath}" "${fakeScript}" %*\r\n`, 'utf8');
+  const customStore = createJobStore({
+    dataDir: tmpDir,
+    pluginRoot: tmpDir,
+    resolveBinary: () => ({ path: customShim, source: 'path' })
+  });
+
+  const res2 = await customStore.startJob({
+    kind: 'review',
+    cwd: tmpDir,
+    scope: 'uncommitted',
+    title: dangerousTitle,
+    reasoningEffort: 'low',
+    syncWaitMs: 5000
+  });
+  assert.equal(res2.status, 'completed', `unexpected custom cmd error: ${res2.error}`);
+  const payload2 = JSON.parse(res2.reply);
+  assert.ok(
+    payload2.args.includes(dangerousTitle),
+    `custom cmd altered title: ${JSON.stringify(payload2.args)}`
+  );
+  assert.ok(payload2.args.includes('model_reasoning_effort="low"'));
 });

@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" fill="none">
+  <defs>
+    <linearGradient id="bridgeArc" x1="64" y1="184" x2="188" y2="74" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2DD4BF"/>
+      <stop offset="50%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#A855F7"/>
+    </linearGradient>
+    <linearGradient id="agyRing" x1="34" y1="138" x2="114" y2="218" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2DD4BF"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+    <linearGradient id="codexRing" x1="126" y1="34" x2="224" y2="126" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6366F1"/>
+      <stop offset="100%" stop-color="#A855F7"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Subtle return arc (bidirectional collaboration) -->
+  <path d="M 102 192 Q 166 186 184 128" stroke="#0F172A" stroke-width="14" stroke-linecap="round" opacity="0.72"/>
+  <path d="M 102 192 Q 166 186 184 128" stroke="url(#bridgeArc)" stroke-width="6" stroke-linecap="round" stroke-dasharray="10 10" opacity="0.9"/>
+
+  <!-- Main rising bridge arc with graphite outline for light/dark contrast -->
+  <path d="M 74 140 Q 82 78 134 78" stroke="#0F172A" stroke-width="24" stroke-linecap="round"/>
+  <path d="M 74 140 Q 82 78 134 78" stroke="url(#bridgeArc)" stroke-width="13" stroke-linecap="round"/>
+
+  <!-- Bottom-left Antigravity Node -->
+  <circle cx="74" cy="178" r="42" fill="#0F172A" stroke="url(#agyRing)" stroke-width="8"/>
+  <!-- Crisp 4-point star spark -->
+  <path d="M 74 152 L 81 171 L 100 178 L 81 185 L 74 204 L 67 185 L 48 178 L 67 171 Z" fill="#38BDF8"/>
+
+  <!-- Top-right Codex CLI Terminal Node -->
+  <rect x="128" y="34" width="96" height="90" rx="22" fill="#0F172A" stroke="url(#codexRing)" stroke-width="8"/>
+  <!-- Bold >_ CLI prompt glyph (high contrast down to 24px) -->
+  <path d="M 152 63 L 170 79 L 152 95" stroke="#F8FAFC" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+  <line x1="178" y1="95" x2="202" y2="95" stroke="#38BDF8" stroke-width="11" stroke-linecap="round"/>
+</svg>

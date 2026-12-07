@@ -61,8 +61,8 @@ Before declaring a **non-Swarm** code-changing task complete (skip if the task a
 
 ---
 
-## 4. Swarm Thin Proxy Worker Bridge SOP (Native Swarm UI Integration)
-When `swarm-forge` assigns a Swarm Worker (`gemini-3.8-flash-medium`) to run Codex as an **Author** or **Reviewer**, the worker acts as a **Thin Proxy** so Codex's lifecycle, live logs, and verdicts appear natively in Swarm UI (`open_board` Overview, Board thread, and Worker detail log):
+## 4. Swarm Thin Proxy Worker Bridge SOP (Used by `/codex-swarm`)
+When `/codex-swarm` assigns a lightweight Swarm Worker (`gemini-3.8-flash-medium`) to run Codex as an **Author** or **Reviewer**, the worker acts as a **Thin Proxy** so Codex's lifecycle, live logs, and verdicts appear natively in Swarm UI (`open_board` Overview, Board thread, and Worker detail log):
 
 ### Core Proxy Invariants
 - **Never implement business code or perform subjective reviews yourself** — delegate all coding/review judgment to Codex via `codex-bridge_codex`.
@@ -95,17 +95,19 @@ When `swarm-forge` assigns a Swarm Worker (`gemini-3.8-flash-medium`) to run Cod
    - `workerName`: your Swarm roster name (e.g., `codex-reviewer`)
    - `scope`: `"uncommitted"` (or `"base"` + `baseBranch` if changes are committed on a branch)
    - `verificationSummary`: the exact typecheck + affected test output from step 2
-   - `focusPrompt`: include the `strict-review` 5 gates (Reuse/No Dual-Track 25, Architecture/PGSQL/Redis/Hono Redlines 25, Spec Completeness & 4 UI States 20, TS Discipline 15, Bounded Verification 15), paths to `.agents/specs/<slug>.md`, `.agents/wiki/PITFALLS.md`, `_generated/COMPONENT_INDEX.md`, `_generated/graph.json`, relevant `arch-best-practices/references/*.md`, and the mandatory `### [Review 裁决 | Round <1|2>/2] 得分：<XX>/100 — <PASS | CHANGES_REQUESTED | ESCALATE>` Markdown format with proven `file:line` findings only.
+   - `focusPrompt`: acceptance criteria, spec/wiki paths (`.agents/specs/<slug>.md`, `.agents/wiki/PITFALLS.md`, `_generated/COMPONENT_INDEX.md` if present), key architectural redlines, and instruction to categorize proven findings as `[Blocker]`, `[Major]`, or `[Nit]` with exact `file:line`.
    - `async`: `true` (then wait via `waitCommand` so live review progress streams in your Worker detail view).
-4. **Read Full Output & Publish Normalized Verdict to Swarm Board**:
+4. **Read Full Output & Publish Faithful Verdict to Swarm Board**:
    - **Never rely on truncated waiter output**: if `wait-job.mjs` truncates a long reply (`12,000` chars), call `read_file` on `LAST_MESSAGE_FILE` to inspect Codex's complete review.
-   - **Normalize envelope without altering findings**: Native `codex exec review` uses its own review rubric and may reply in prose instead of the `strict-review` Markdown header. Keep Codex's findings strictly faithful (never invent or drop issues), wrap them in the mandatory Swarm routing header `### [Review 裁决 | Round <1|2>/2] 得分：<XX>/100 — <PASS | CHANGES_REQUESTED | ESCALATE>` (with `jobId`, `sessionId`, and bounded verification status), and include Codex's original findings below.
+   - **Never fabricate a numeric score**: Native `codex exec review` uses its own review rubric and may reply in prose without a score. Keep Codex's findings strictly faithful (never invent scores, invent findings, or drop findings), wrap them in a clean routing header:
+     `### [Review Verdict | Round <1|2>/2] <PASS | CHANGES_REQUESTED | ESCALATE> (Verification: <PASS|FAIL> | jobId=<...> | sessionId=<...>)`
+     followed by Codex's original findings verbatim.
    - **Routing gates (strict)**:
-     - `PASS` **only** when bounded integration verification is **all-green** AND score `>= 90` AND zero `[Blocker]`/`[Major]`:
-       - Single-reviewer mode → `@wiki` (or `@coordinator` if no wiki step)
+     - `PASS` **only** when bounded integration verification is **all-green** AND zero `[Blocker]`/`[Major]` findings (and score `>= 90` if Codex explicitly produced a numeric score):
+       - Single-reviewer mode → `@wiki` (if `.agents/wiki/` exists) or `@coordinator`
        - Split cross-slice review mode (two reviewers covering separate slices) → `@coordinator` only (never wake `@wiki` until coordinator confirms **all** slice reviewers passed)
-     - `CHANGES_REQUESTED` (Round 1 failing verification, score `< 90`, or any `[Blocker]`/`[Major]`) → `@<author-name>`
-     - `ESCALATE` (Round 2 still failing verification, score `< 90`, or any remaining `[Blocker]`/`[Major]`) → `@coordinator [ESCALATE after 2 rounds]`
+     - `CHANGES_REQUESTED` (Round 1 failing verification, any `[Blocker]`/`[Major]`, or explicit score `< 90`) → `@<author-name>`
+     - `ESCALATE` (Round 2 still failing verification, any remaining `[Blocker]`/`[Major]`, or explicit score `< 90`) → `@coordinator [ESCALATE after 2 rounds]`
 
 ---
 

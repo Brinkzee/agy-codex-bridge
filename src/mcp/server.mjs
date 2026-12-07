@@ -2,7 +2,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { createJobStore } from '../lib/job-store.mjs';
+import { createJobStore, resolveDefaultDataDir } from '../lib/job-store.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -16,13 +16,13 @@ function parseCliDataDir(argv = process.argv.slice(2)) {
     const arg = argv[i];
     if (arg.startsWith('--data_dir=')) {
       const val = arg.slice('--data_dir='.length).trim();
-      if (val && !val.includes('${')) return val;
+      if (val && !val.includes('${')) return path.resolve(val);
     } else if ((arg === '--data_dir' || arg === '--data-dir') && argv[i + 1]) {
       const val = argv[i + 1].trim();
-      if (val && !val.includes('${')) return val;
+      if (val && !val.includes('${')) return path.resolve(val);
     }
   }
-  return path.join(PLUGIN_ROOT, '.data');
+  return resolveDefaultDataDir();
 }
 
 const TOOL_DEFINITIONS = [

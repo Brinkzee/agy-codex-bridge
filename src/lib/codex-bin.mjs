@@ -3,6 +3,25 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
+export function pickBestPathCandidate(candidates, platform = process.platform) {
+  const cleaned = (Array.isArray(candidates) ? candidates : [])
+    .map((line) => String(line || '').trim())
+    .filter(Boolean);
+  if (cleaned.length === 0) return null;
+
+  if (platform === 'win32') {
+    const exe = cleaned.find((p) => /\.exe$/i.test(p));
+    if (exe) return exe;
+    const com = cleaned.find((p) => /\.com$/i.test(p));
+    if (com) return com;
+    const batch = cleaned.find((p) => /\.(cmd|bat)$/i.test(p));
+    if (batch) return batch;
+    return null;
+  }
+
+  return cleaned[0];
+}
+
 function defaultPathLookup(platform) {
   try {
     const cmd = platform === 'win32' ? 'where.exe' : 'which';
@@ -10,11 +29,7 @@ function defaultPathLookup(platform) {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore']
     });
-    const first = raw
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .find(Boolean);
-    return first || null;
+    return pickBestPathCandidate(raw.split(/\r?\n/), platform);
   } catch {
     return null;
   }

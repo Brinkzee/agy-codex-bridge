@@ -2,12 +2,12 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { createJobStore } from '../src/lib/job-store.mjs';
+import { createJobStore, resolveDefaultDataDir } from '../src/lib/job-store.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PLUGIN_ROOT = path.resolve(__dirname, '..');
-const DEFAULT_DATA_DIR = path.join(PLUGIN_ROOT, '.data');
+const DEFAULT_DATA_DIR = resolveDefaultDataDir();
 
 function parseArgs(argv) {
   const result = {

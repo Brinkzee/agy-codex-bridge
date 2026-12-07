@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 
-import { resolveCodexBinary } from '../src/lib/codex-bin.mjs';
+import { resolveCodexBinary, pickBestPathCandidate } from '../src/lib/codex-bin.mjs';
 
 test('prefers CODEX_BIN env override when file exists', () => {
   const customPath = 'D:\\tools\\codex.exe';
@@ -98,4 +98,24 @@ test('throws actionable error when no codex binary is found', () => {
       }),
     /CODEX_BIN|@openai\/codex/
   );
+});
+
+test('pickBestPathCandidate on win32 prefers .exe over .cmd and skips extensionless unix shims', () => {
+  const candidates = [
+    'C:\\Users\\Test\\AppData\\Roaming\\npm\\codex',
+    'C:\\Users\\Test\\AppData\\Roaming\\npm\\codex.cmd',
+    'C:\\Tools\\codex.exe'
+  ];
+  assert.equal(pickBestPathCandidate(candidates, 'win32'), 'C:\\Tools\\codex.exe');
+
+  const onlyNpm = [
+    'C:\\Users\\Test\\AppData\\Roaming\\npm\\codex',
+    'C:\\Users\\Test\\AppData\\Roaming\\npm\\codex.cmd'
+  ];
+  assert.equal(
+    pickBestPathCandidate(onlyNpm, 'win32'),
+    'C:\\Users\\Test\\AppData\\Roaming\\npm\\codex.cmd'
+  );
+
+  assert.equal(pickBestPathCandidate(['/usr/local/bin/codex'], 'darwin'), '/usr/local/bin/codex');
 });
