@@ -51,6 +51,63 @@ agy plugin install https://github.com/Brinkzee/agy-codex-bridge
 
 ---
 
+## 如何使用
+
+插件启用后，直接在 Antigravity 对话中按日常自然语言提问，或使用内置技能入口即可：
+
+### 1. 多轮技术讨论（只读）
+让主 Agent 咨询 Codex 获取第二视角，后续追问会自动复用同一 `sessionId`：
+> “和 Codex 讨论一下这个缓存失效方案的并发边界，看看有没有潜在竞态。”
+
+### 2. 单主线异步委派编码（零轮询）
+把跨多文件重构、后端功能开发或疑难排障交给 Codex，主 Agent 通过 `bin/wait-job.mjs` 后台等待完成通知：
+> “把支付重试模块的重构交给 Codex 做，要求补齐单元测试并全部跑通。”
+
+### 3. 收尾独立只读代码审阅
+在提交或交付前，让 Codex 对未提交改动、分支 diff 或指定 commit 做独立审阅：
+> “交付前让 Codex 对当前所有未提交改动做一次只读代码审阅。”
+
+### 4. 混合蜂巢并发交付（`/codex-swarm`）
+显式启动混合 Swarm：默认前端/UI 切片走 Gemini 4，后端/重构/排障切片走 Codex 轻代理节点（`codex-author-*`），最后由跨家族审阅官审阅集成 diff，且进度与裁决直接呈现在原生 Swarm 界面：
+> `/codex-swarm 并行实现审计日志筛选前端（Gemini）和后端查询接口与索引（Codex），再做跨家族终审。`
+
+也可以在指令中随时覆盖任意角色引擎（例如：`/codex-swarm 全部编码交给 Codex，用 Claude/Gemini 做 reviewer`，或 `/codex-swarm 本次由 Codex 担任 reviewer`）。
+
+---
+
+## 项目结构
+
+```text
+codex-bridge/
+├── plugin.json                    # Antigravity 插件元数据清单与推荐提示词
+├── mcp_config.json                # Stdio MCP Server 注册配置（codex-bridge_codex）
+├── package.json                   # 零外部依赖 ESM 包定义
+├── assets/
+│   └── logo.svg                   # 256x256 纯内联 SVG 插件图标
+├── rules/
+│   └── AGENTS.md                  # 零侵入协作边界、并发隔离与审阅去重规则
+├── skills/
+│   ├── codex-collab/SKILL.md      # 讨论、异步委派、审阅与 Proxy Worker 桥接手册
+│   └── codex-swarm/SKILL.md       # 显式 /codex-swarm 混合蜂巢总控编排技能
+├── bin/
+│   └── wait-job.mjs               # 零轮询后台任务等待器（增量实时日志流）
+├── src/
+│   ├── mcp/
+│   │   └── server.mjs             # 零依赖 Stdio MCP Server（暴露 6 个工具）
+│   └── lib/
+│       ├── codex-bin.mjs          # 跨平台 Codex CLI 可执行文件自动探测
+│       ├── job-store.mjs          # 任务持久化、只读锁定、Windows shim 与 POSIX 进程组清理
+│       └── jsonl-parser.mjs       # 容错解析 Codex --json 事件流与变更文件提取
+└── test/                          # 内置 node:test 单元与集成测试套件（36 项）
+    ├── codex-bin.test.mjs
+    ├── job-store.test.mjs
+    ├── jsonl-parser.test.mjs
+    ├── mcp-server.test.mjs
+    └── wait-job.test.mjs
+```
+
+---
+
 ## MCP 工具列表（`codex-bridge_codex`）
 
 | 工具 | 沙箱策略 | 执行方式 | 用途 |
@@ -64,9 +121,9 @@ agy plugin install https://github.com/Brinkzee/agy-codex-bridge
 
 ---
 
-## 零侵入共存（3 种兼容模式）
+## Swarm Forge 零侵入共存（3 种兼容模式）
 
-`codex-bridge` 绝不改动其他插件目录，常驻规则保持克制，不抢占默认工作流路由：
+`codex-bridge` 专为与上游原版 [swarm-forge](https://github.com/MICAHFANG/agy-swarm-forge) 无缝互补共存而设计，绝不改动任何第三方插件目录，也不抢占原版默认路由：
 
 1. **单独安装（未装 `swarm-forge`）**：直接使用 Codex 讨论、异步委派、收尾审阅，或输入 `/codex-swarm` 基于原生 `/swarm` 运行混合蜂巢。
 2. **与未修改的原版 `swarm-forge` 同时启用**：
@@ -97,6 +154,9 @@ node --test test/*.test.mjs
 agy plugin validate --strict --json .
 ```
 
-## 许可证
+---
 
-[MIT](./LICENSE)
+## 致谢与许可证
+
+- **致谢**：特别感谢 [agy-swarm-forge](https://github.com/MICAHFANG/agy-swarm-forge) 提供的跨家族异构蜂巢工作流、`.agents/wiki/` 架构知识图谱与对抗式审查理念，本插件的 `/codex-swarm` 协同模式即围绕与其零侵入互补而设计。
+- **许可证**：本项目基于 [MIT License](./LICENSE) 开源。
