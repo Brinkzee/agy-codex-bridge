@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import childProcess from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
 
 import { resolveCodexBinary, pickBestPathCandidate } from '../src/lib/codex-bin.mjs';
 
@@ -41,6 +43,34 @@ test('falls back to ~/.codex/plugins/.plugin-appserver/codex.exe', () => {
   });
 
   assert.deepEqual(result, { path: expected, source: 'plugin-appserver' });
+});
+
+test('a timed-out PATH lookup still resolves the local Codex app-server binary', (t) => {
+  const lookup = t.mock.method(childProcess, 'execFileSync', () => {
+    throw Object.assign(new Error('PATH lookup stalled'), { code: 'ETIMEDOUT' });
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    lookup.mock.restore();
+    syncBuiltinESMExports();
+  });
+
+  const homeDir = path.resolve('fixture-home');
+  const expected = path.join(homeDir, '.codex', 'plugins', '.plugin-appserver', 'codex.exe');
+  const result = resolveCodexBinary({
+    env: {},
+    existsSync: (candidate) => candidate === expected,
+    homeDir,
+    platform: 'win32',
+    pathLookupTimeoutMs: 750
+  });
+
+  assert.deepEqual(result, { path: expected, source: 'plugin-appserver' });
+  assert.equal(lookup.mock.callCount(), 1);
+  const [command, args, spawnOptions] = lookup.mock.calls[0].arguments;
+  assert.equal(command, 'where.exe');
+  assert.deepEqual(args, ['codex']);
+  assert.equal(spawnOptions.timeout, 750);
 });
 
 test('falls back to CODEX_CLI_PATH parsed from ~/.codex/config.toml', () => {

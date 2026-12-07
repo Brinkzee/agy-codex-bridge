@@ -1,20 +1,23 @@
-# Codex Bridge — 主 Agent × Local OpenAI Codex CLI 协作规则
+# Codex Bridge — AGY × Local Codex CLI
 
-本插件提供本地 `codex-bridge_codex` MCP 工具集（`codex_discuss` / `codex_reply` / `codex_delegate` / `codex_review` / `codex_job_status` / `codex_job_cancel`），设计为**零侵入共存**：不覆盖或抢占其他工作流插件（如上游 `swarm-forge`）的默认路由。
+## 路由与播报
 
-## 1. 协作触发边界
-- **技术讨论（只读）**：当用户要求“和 Codex 讨论 / 听听 Codex 意见”，或在复杂架构权衡、疑难根因排查中需要第二视角时，调用 `codex_discuss`（多轮追问用 `codex_reply` 续接 `sessionId`）。
-- **单主线委派编码**：当用户要求“交给 Codex 做 / 让 Codex 重构”，或在无其他编排插件接管的单主线跨文件任务中需要异步长链路编码时，先查项目 `.agents/wiki/`（若存在）提炼复用约束并声明禁止 Codex 编辑 `.agents/wiki/**`，再调用 `codex_delegate` + `waitCommand` 零轮询等待；完成后按需由 AGY 刷新 `.agents/wiki/`。
-- **混合蜂巢并发（显式命令 `/codex-swarm`）**：仅当用户显式调用 `/codex-swarm` 时，加载 `codex-swarm` 技能作为唯一总控编排（原生 Swarm 面板展示 Codex 输出，复用 `.agents/wiki/` 资产而不改动任何第三方插件文件），绝不抢占其他插件（如 `swarm-forge`）对普通自然语言 Swarm 请求的默认路由。
+- 调用 `codex_discuss`、`codex_delegate`、`codex_review` 或启动 `/codex-swarm` 前，先用一句话告诉用户正在查证、委派或审阅什么。
+- **单文件微调**（文案、样式、局部小修）由 AGY 直接修改并运行定点检查，跳过 Codex 委派和收尾审阅。纯问答和无代码改动无需收尾审阅。
+- **只读讨论**可用 `codex_discuss` 获取第二视角。通过 `codex_reply` 续接原 `sessionId`。
+- **单主线跨文件交付**在没有其他工作流接管时默认走 Codex，用户明确要求 Codex 单线执行时也走此路径。先查代码和现有约定，再 `codex_delegate` + `waitCommand` 零轮询等待。做有界验证后，由 AGY 跨模型家族独立审阅 Codex 产出。AGY 编写的跨文件改动由 `codex_review` 收尾。有阻断问题时最多定向返修两轮。
+- **混合蜂巢**仅由显式 `/codex-swarm` 启动，`codex-swarm` 是该任务的唯一总控。原有自然语言 Swarm 请求（如“用 swarm 推进”）和 `/swarm-delivery` 仍由上游工作流处理。遵循接管方的编排和审阅流程，避免并行启动第二套流程。
 
-## 2. 并发写冲突与工作区隔离
-- 非 Swarm 模式下，Codex 处于 `workspace-write` 运行中时，主 Agent **不得并发编辑同一工作区内的代码文件**；确需并行编辑时传 `worktree: true`。
-- Swarm 模式下，`codex-author-*` 代理节点复用原生 Swarm 分配的 `workspace: "share"` 独立副本（传当前工作区路径作 `cwd`、设 `worktree: false`），并传 `workerName` 标识来源。
+## 委派前先查代码
 
-## 3. 收尾 Codex 审阅与去重
-- **免触发**：纯问答、未改代码，或单文件局部微调/小 Bug 极速直出（本地类型/单测自检即可）。
-- **单主线跨文件/核心逻辑变更**：在交付前主动调用 `codex_review`（默认 `scope: "uncommitted"`，只读沙箱）独立审阅；修复高危或功能性缺陷后在最终回复中简明附上审阅结论。
-- **跨插件去重**：若当前待交付的同一修订版本（覆盖全部变更文件）**已通过其他工作流（如 `swarm-forge` 或 `/codex-swarm`）的独立跨家族异构终审**，跳过重复的收尾 `codex_review`。
+- 先查入口、调用方和测试。若有 `.agents/wiki/`，按需读 `INDEX.md`、`PITFALLS.md` 及 `_generated/` 的组件与依赖索引。
+- 从代码和验证中解决技术问题。只向用户简明提出影响产品行为或交互边界的真实取舍，把验收、技术约束、文件范围和有界检查写进自足的 Codex brief。
+- 优先扩展或组合现有组件、模块和契约。迁移调用方并清理被替代的重复入口，避免同一职责留下新旧两套 API。保留受支持的兼容契约，并将 `.agents/wiki/**` 的维护交由 AGY。
 
-## 4. 操作手册
-- 工具参数、零轮询等待、多轮续接与 Proxy Worker 执行细节见 `codex-collab` 技能；显式混合蜂巢编排见 `codex-swarm` 技能。
+## 隔离与审阅去重
+
+- Codex 在 `workspace-write` 中运行时，AGY 对同一工作区只读。确需并行写入则传 `worktree: true`。混合 Swarm 的轻代理直接复用原生分配的工作区，传实际 `cwd`、`worktree: false` 和 `workerName`。
+- `codex_review` 默认使用 `scope: "uncommitted"`，附验收标准与验证结果。AGY 审阅 Codex 产出时，独立核对完整改动和验证证据。
+- 只有同一待交付修订的**全部改动**已通过独立跨家族终审时，才跳过重复审阅。核对提交及工作树 diff，未提交改动不能只凭 `HEAD` 去重。返修改动使受影响的签核失效。
+
+工具参数、brief 和返修见 `codex-collab`，混合编排见 `codex-swarm`。

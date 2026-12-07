@@ -51,6 +51,39 @@ agy plugin install https://github.com/Brinkzee/agy-codex-bridge
 
 ---
 
+## 独立安装工作流
+
+Codex Bridge 自带委派与混合终审流程。单文件微调由 AGY 直接修改并运行定点检查。由 Codex Bridge 接管跨文件任务时，AGY 先查代码及已有的 `.agents/wiki/`，用一句话播报，再把验收标准和复用约束写进委派 brief。通过 `waitCommand` 等待完成后，验证受影响路径，由 AGY 跨模型家族独立审阅 Codex 编写的改动。AGY 编写的跨文件改动用 `codex_review` 独立审阅。两条路径均最多定向返修两轮。
+
+```mermaid
+flowchart TD
+    A["收到编码请求"] --> B{"由哪个流程接管？"}
+    B -->|"单文件微调"| C["AGY 修改并自检"]
+    B -->|"跨文件任务委派给 Codex"| D["查代码、委派并等待"]
+    D --> E["有界验证与 AGY 审阅"]
+    B -->|"AGY 编写跨文件改动"| I["有界验证与 Codex 审阅"]
+    B -->|"显式 /codex-swarm"| F["对齐产品边界，启动混合蜂巢"]
+    F --> G["一次集成验证与跨家族终审"]
+    B -->|"已有流程接管"| H["沿用接管方工作流"]
+```
+
+混合模式下，审阅官须为阻断问题提供证据，并签核具体集成修订。若同一修订的全部改动已经通过跨模型家族终审，AGY 直接复用该结论。
+
+## 环境诊断
+
+在插件目录运行：
+
+```bash
+node bin/doctor.mjs
+node bin/doctor.mjs --json
+```
+
+诊断会报告 Node 版本支持情况、找到的 Codex 可执行文件及两秒限时版本检查、`~/.codex/config.toml` 的顶层模型与推理强度，以及布尔值形式的 `auth.json` 存在状态。存储检查通过文件系统访问权限估算默认任务目录或最近已存在父目录的可写性。Swarm Forge 状态根据本地清单与 AGY 设置报告为 `absent`（未安装）、`enabled`（启用）或 `disabled`（禁用）。Node 版本不受支持、Codex CLI 不可用或任务存储无法访问时，退出码为 `1`。
+
+根目录 `hooks.json` 在会话启动时运行 `scripts/session-start.mjs`，限时五秒。它只读探测可执行文件，缺少 Codex 时注入一条设置提示。探测成功或钩子遇到意外错误时返回 `{}`，避免给会话增加无关上下文。
+
+---
+
 ## 如何使用
 
 插件启用后，直接在 Antigravity 对话中按日常自然语言提问，或使用内置技能入口即可：
@@ -71,7 +104,7 @@ agy plugin install https://github.com/Brinkzee/agy-codex-bridge
 显式启动混合 Swarm：默认前端/UI 切片走 Gemini 4，后端/重构/排障切片走 Codex 轻代理节点（`codex-author-*`），最后由跨家族审阅官审阅集成 diff，且进度与裁决直接呈现在原生 Swarm 界面：
 > `/codex-swarm 并行实现审计日志筛选前端（Gemini）和后端查询接口与索引（Codex），再做跨家族终审。`
 
-也可以在指令中随时覆盖任意角色引擎（例如：`/codex-swarm 全部编码交给 Codex，用 Claude/Gemini 做 reviewer`，或 `/codex-swarm 本次由 Codex 担任 reviewer`）。
+也可以在指令中随时覆盖任意角色引擎（例如：`/codex-swarm 全部编码交给 Codex，用 Claude/Gemini 做 reviewer`，或 `/codex-swarm 本次由 Gemini 实现，Codex 终审`）。
 
 ---
 
@@ -82,6 +115,7 @@ codex-bridge/
 ├── plugin.json                    # Antigravity 插件元数据清单与推荐提示词
 ├── mcp_config.json                # Stdio MCP Server 注册配置（codex-bridge_codex）
 ├── package.json                   # 零外部依赖 ESM 包定义
+├── hooks.json                     # AGY SessionStart 钩子（五秒限时）
 ├── assets/
 │   └── logo.svg                   # 256x256 纯内联 SVG 插件图标
 ├── rules/
@@ -90,7 +124,10 @@ codex-bridge/
 │   ├── codex-collab/SKILL.md      # 讨论、异步委派、审阅与 Proxy Worker 桥接手册
 │   └── codex-swarm/SKILL.md       # 显式 /codex-swarm 混合蜂巢总控编排技能
 ├── bin/
+│   ├── doctor.mjs                 # 本地运行环境诊断
 │   └── wait-job.mjs               # 零轮询后台任务等待器（增量实时日志流）
+├── scripts/
+│   └── session-start.mjs          # 缺少 Codex 时的只读启动提示
 ├── src/
 │   ├── mcp/
 │   │   └── server.mjs             # 零依赖 Stdio MCP Server（暴露 6 个工具）
@@ -98,11 +135,13 @@ codex-bridge/
 │       ├── codex-bin.mjs          # 跨平台 Codex CLI 可执行文件自动探测
 │       ├── job-store.mjs          # 任务持久化、只读锁定、Windows shim 与 POSIX 进程组清理
 │       └── jsonl-parser.mjs       # 容错解析 Codex --json 事件流与变更文件提取
-└── test/                          # 内置 node:test 单元与集成测试套件（36 项）
+└── test/                          # 内置 node:test 单元与集成测试
     ├── codex-bin.test.mjs
+    ├── doctor.test.mjs
     ├── job-store.test.mjs
     ├── jsonl-parser.test.mjs
     ├── mcp-server.test.mjs
+    ├── session-start.test.mjs
     └── wait-job.test.mjs
 ```
 
@@ -127,7 +166,7 @@ codex-bridge/
 
 1. **单独安装（未装 `swarm-forge`）**：直接使用 Codex 讨论、异步委派、收尾审阅，或输入 `/codex-swarm` 基于原生 `/swarm` 运行混合蜂巢。
 2. **与未修改的原版 `swarm-forge` 同时启用**：
-   - 日常普通请求与自然语言 Swarm 请求仍按上游 `swarm-forge` 原有路由运行，互不打架；
+   - 日常普通请求、自然语言 Swarm 请求（如 `用 swarm 推进`）及 `/swarm-delivery` 均沿用上游路由；
    - 需要 Gemini + Codex 混搭并发时显式输入 `/codex-swarm`，它会自动读取并由 AGY `scout` / `wiki` 维护同一套 `.agents/wiki/` 知识库资产，且同一修订已通过异构终审后不再重复触发收尾 `codex_review`。
 3. **安装了 `swarm-forge` 但处于禁用状态**：表现与单独安装模式完全一致。
 
@@ -138,7 +177,7 @@ codex-bridge/
 | 变量名 | 说明 |
 | :--- | :--- |
 | `CODEX_BIN` | 可选，显式指定某个 `codex` 可执行文件的绝对路径。 |
-| `CODEX_BRIDGE_DATA_DIR` | 可选，覆盖任务元数据与日志存储目录（默认使用 AGY 传入的 `${PLUGIN_DATA}`，未传入时回退至 `~/.gemini/antigravity/plugin_data/codex-bridge`）。 |
+| `CODEX_BRIDGE_DATA_DIR` | 可选，覆盖回退任务存储目录。MCP Server 优先使用 AGY 传入的 `${PLUGIN_DATA}`，其次使用此变量或 `~/.gemini/antigravity/plugin_data/codex-bridge`。Doctor 检查回退目录。 |
 
 ---
 

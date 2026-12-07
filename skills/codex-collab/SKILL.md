@@ -27,7 +27,7 @@ description: >-
 ---
 
 ## 1. Multi-Turn Technical Discussion
-1. Call `codex_discuss` with `cwd` (workspace root) and a concrete `prompt` (context, file paths, question/tradeoffs).
+1. Tell the user in one line what you will ask Codex to check. Call `codex_discuss` with `cwd` (workspace root) and a concrete `prompt` (context, file paths, question/tradeoffs).
 2. Save the returned `sessionId`.
 3. To challenge an assumption, share new evidence, or drill deeper, call `codex_reply` with the same `sessionId` and `cwd`.
 4. Never ask Codex to edit files during `codex_discuss` (it runs in `read-only` sandbox).
@@ -35,29 +35,29 @@ description: >-
 ---
 
 ## 2. Standalone Single-Track Delegation + `.agents/wiki/` Continuity
-Use this for cross-file tasks that do not need multi-worker parallelism:
+Use this for standalone cross-file tasks or when the user asks for Codex delegation. Follow the owning workflow when another orchestrator is already handling delivery. For a quick one-file tweak, edit directly and run a targeted check.
 
-1. **Pre-read `.agents/wiki/` (if present)**: Check `.agents/wiki/INDEX.md`, `PITFALLS.md`, and `_generated/COMPONENT_INDEX.md` first, then embed the relevant reuse constraints, file paths, and invariants into `prompt`. Explicitly tell Codex **never to edit any file under `.agents/wiki/**`** (all `.agents/wiki/` maintenance belongs to AGY `ts-repo-wiki`).
-2. Prepare a self-contained brief in `prompt`:
-   - **Goal**: What outcome is needed.
-   - **Context & Wiki Constraints**: Key files, existing components/variants to reuse, `.agents/wiki/PITFALLS.md` rules, and architecture invariants.
-   - **Scope**: What Codex should modify (and what NOT to touch).
-   - **Verification**: Exact bounded test/typecheck command Codex must run before finishing.
-3. Call `codex_delegate` (`cwd`, `prompt`; set `worktree: true` only if you plan to edit files in parallel).
+1. Inspect relevant code, callers, tests and `.agents/wiki/` if present. Read the wiki index, pitfalls and generated component/module indexes as needed. Surface only unresolved product or boundary choices to the user.
+2. Check that the brief in `prompt` stands alone:
+   - **Goal and acceptance** — State expected behavior, edge cases and applicable compatibility requirements.
+   - **Context and reuse** — List relevant paths, contracts and existing components/modules to extend or compose. Migrate callers away from superseded duplicate APIs within scope.
+   - **Scope and `NEVER`** — Name owned paths, project redlines and explicit exclusions, including `NEVER edit .agents/wiki/**` when present.
+   - **Verification and handoff** — Give the exact targeted test/typecheck command and a hard timeout of `<= 30s`. Ask for changed files, check results and any remaining blocker.
+3. Give the user a one-line status update, then call `codex_delegate` (`cwd`, `prompt`; set `worktree: true` only when isolating parallel edits).
 4. **Zero-polling wait**: Run the returned `waitCommand` via `run_command` (`WaitMsBeforeAsync: 5000`, `NotificationTimeoutSeconds: 600`).
    - Stop calling tools while waiting (or do read-only work only — never edit files concurrently in `workspace-write` mode).
    - `wait-job.mjs` streams every incremental Codex activity line (`cmd`, `files`, `msg`) and wakes you automatically on completion with `STATUS`, `SESSION_ID`, `MODIFIED_FILES`, and Codex's final reply.
-5. Inspect `git status` / `git diff` and verify locally. For follow-up edits, call `codex_reply` with the saved `sessionId` (`async: true` for substantial work).
-6. **Post-delivery `.agents/wiki/` refresh**: If the workspace uses `.agents/wiki/` and the change altered exported components/variants, module dependencies, or architecture patterns, run `ts-repo-wiki` (`scan_ts_graph.mjs` + incremental semantic update) after review passes.
+5. Inspect `git status` and the full diff. Use one bounded integration check on affected paths and carry its result into the review below.
+6. After review passes, have AGY refresh the existing wiki if the change affects entries or generated indexes. Use the workspace scanner if available.
 
 ---
 
 ## 3. Standalone End-of-Task Code Review Gate
-Before declaring a **non-Swarm** code-changing task complete (skip if the task already passed Swarm Phase 3 independent cross-family review):
-1. Call `codex_review` with `cwd` and `scope: "uncommitted"` (or `scope: "base"` + `baseBranch` if commits were already made).
-2. Optionally pass `verificationSummary` (your typecheck/test output) and `focusPrompt` (acceptance criteria or risk checklist).
-3. If `codex_review` returns `status: "running"` on a large diff, run its `waitCommand` via `run_command` to wait without polling.
-4. Address blocking/high-severity findings (or debate via `codex_reply` with the review's `sessionId`), re-verify tests, and include a concise review verdict summary in your final reply.
+Use this gate for standalone cross-file or core logic changes. Skip it for quick single-file tweaks and when independent cross-family sign-off already covers all changes in the exact candidate (commit and working diff).
+1. Announce the review in one line. Use the author and the bounded verification result to route the independent review.
+   - **Codex-authored changes**: AGY independently reviews the full diff and verification evidence from a different model family.
+   - **AGY-authored changes**: Call `codex_review` with `cwd`, `scope: "uncommitted"` (or `scope: "base"` and the pre-change `baseBranch` for committed work), `verificationSummary`, and `focusPrompt` containing acceptance criteria and concrete risks. If `status: "running"`, run `waitCommand` via `run_command`.
+2. For Codex-authored work, send proven blocking findings and bounded local checks to the **author's** `sessionId` via `codex_reply` (`async: true` for substantial work). For AGY-authored work, apply the targeted fixes directly. Verify and re-review the affected revision. Cap this loop at two fix attempts. If both fail, identify and test their shared assumption, then escalate to a stronger model or resolve the remaining product choice with the user. Report the verification and review result.
 
 ---
 
@@ -77,7 +77,7 @@ When `/codex-swarm` assigns a lightweight Swarm Worker (`gemini-3.8-flash-medium
    - `cwd`: your current workspace root (absolute path)
    - `workerName`: your exact Swarm roster name (e.g., `codex-author-backend`)
    - `worktree`: `false`
-   - `prompt`: self-contained brief containing the Swarm 6-field contract (goal, `.agents/specs/<slug>.md`, `.agents/wiki/PITFALLS.md`, owned files, reuse/NEVER rules, bounded domain test command `<= 30s`, and instruction **not to edit any file under `.agents/wiki/**`**).
+   - `prompt`: self-contained Swarm brief with goal, acceptance criteria, spec/wiki links if they exist, owned files, reuse/NEVER rules, exact bounded domain check `<= 30s`, and an explicit exclusion for `.agents/wiki/**`.
 3. **Stream & Wait**: Execute the returned `waitCommand` via `run_command` (`WaitMsBeforeAsync: 5000`, `NotificationTimeoutSeconds: 600`). Save `SESSION_ID`, `JOB_ID`, `MODIFIED_FILES`, and Codex's reply.
 4. **Land in Share Workspace & Handoff**:
    - Inspect `git status --short` and `git diff --stat`. If running in `workspace: "share"`, create a clean commit on your share branch as required by the Swarm brief.
@@ -88,14 +88,14 @@ When `/codex-swarm` assigns a lightweight Swarm Worker (`gemini-3.8-flash-medium
    - If Codex fails/crashes or Round 2 still cannot resolve a spec conflict, stop and `@coordinator [ESCALATE]`.
 
 ### B. `codex-reviewer` Proxy Flow (Cross-Family Review via Codex)
-1. **Start notice**: Post `[codex:review-started] Round <1|2>/2：先执行唯一一次有界集成验证，再由 Codex 只读终审。`
-2. **Run the Single Bounded Integration Gate**: Execute the bounded `tsc --noEmit` (or affected `typecheck`) + affected tests (`timeout <= 60s~90s`) directly in your shell via `run_command` (avoids read-only sandbox restrictions for test caches/temp files), and capture the concise pass/fail summary + error excerpts into `verificationSummary`.
+1. **Start notice**: Post `[codex:review-started]` with the round, candidate and review scope.
+2. **Use the Single Bounded Integration Gate**: If assigned verification owner, run the affected typecheck and tests directly via `run_command` with one combined hard timeout of `<= 90s`. Share commands, status and concise errors. Otherwise consume the owner's result for this exact candidate. Pass the result as `verificationSummary`.
 3. **Invoke `codex_review`**:
    - `cwd`: integration workspace root
    - `workerName`: your Swarm roster name (e.g., `codex-reviewer`)
    - `scope`: `"uncommitted"` (or `"base"` + `baseBranch` if changes are committed on a branch)
    - `verificationSummary`: the exact typecheck + affected test output from step 2
-   - `focusPrompt`: acceptance criteria, spec/wiki paths (`.agents/specs/<slug>.md`, `.agents/wiki/PITFALLS.md`, `_generated/COMPONENT_INDEX.md` if present), key architectural redlines, and instruction to categorize proven findings as `[Blocker]`, `[Major]`, or `[Nit]` with exact `file:line`.
+   - `focusPrompt`: acceptance criteria, relevant spec/wiki paths if present, and the `codex-swarm` proven-findings rubric. Require exact `file:line` and a triggering path or failed check for each `[Blocker]` or `[Major]`.
    - `async`: `true` (then wait via `waitCommand` so live review progress streams in your Worker detail view).
 4. **Read Full Output & Publish Faithful Verdict to Swarm Board**:
    - **Never rely on truncated waiter output**: if `wait-job.mjs` truncates a long reply (`12,000` chars), call `read_file` on `LAST_MESSAGE_FILE` to inspect Codex's complete review.
@@ -112,5 +112,6 @@ When `/codex-swarm` assigns a lightweight Swarm Worker (`gemini-3.8-flash-medium
 ---
 
 ## 5. Troubleshooting
+- **Setup and diagnostics**: From the plugin root, run `node bin/doctor.mjs` or add `--json`. It reports CLI discovery/version, Codex defaults, auth file presence, storage access, and Swarm Forge status.
 - **Binary override**: Auto-discovers `codex` from `CODEX_BIN` → `PATH` → `~/.codex/plugins/.plugin-appserver/codex.exe` → `~/.codex/config.toml` → `WindowsApps`. Set `CODEX_BIN` to pin a specific build.
 - **Stuck job**: Run `codex_job_status` (optionally filtered by `workerName`) to inspect `recentActivities`; terminate cleanly with `codex_job_cancel`.

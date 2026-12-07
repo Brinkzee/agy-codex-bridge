@@ -1,0 +1,11 @@
+{
+  "codex-bridge-session-start": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node -e \"const fs = require('node:fs'); const path = require('node:path'); const { homedir } = require('node:os'); const { pathToFileURL } = require('node:url'); const isPluginDirectory = () => { try { return JSON.parse(fs.readFileSync('./plugin.json', 'utf8')).name === 'codex-bridge'; } catch { return false; } }; const run = async () => { const roots = [process.argv[1], process.env.PLUGIN_ROOT, process.env.AGY_PLUGIN_ROOT].filter(root => root && path.isAbsolute(root)); if (isPluginDirectory()) roots.push('.'); if (process.env.GEMINI_HOME) roots.push(path.join(process.env.GEMINI_HOME, 'config', 'plugins', 'codex-bridge')); roots.push(path.resolve('.agents', 'plugins', 'codex-bridge'), path.join(homedir(), '.gemini', 'config', 'plugins', 'codex-bridge')); const script = roots.map(root => path.resolve(root, 'scripts', 'session-start.mjs')).find(file => fs.existsSync(file)); return script ? (await import(pathToFileURL(script).href)).runSessionStart() : {}; }; run().then(result => console.log(JSON.stringify(result))).catch(() => console.log('{}'));\" \"${PLUGIN_ROOT}\"",
+        "timeout": 5
+      }
+    ]
+  }
+}

@@ -51,7 +51,7 @@ function escapeWinCmdArgForCmdExe(arg) {
   return quoted.replace(/%/g, '"^%"');
 }
 
-function buildSpawnCommand(binInfo, codexArgs, platform = process.platform, env = process.env) {
+export function buildSpawnCommand(binInfo, codexArgs, platform = process.platform, env = process.env) {
   const fullArgs = [...(binInfo.prefixArgs || []), ...codexArgs];
   if (
     platform === 'win32' &&

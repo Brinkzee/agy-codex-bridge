@@ -53,6 +53,39 @@ Disable or uninstall from Antigravity **Customizations → Plugins**, or remove 
 
 ---
 
+## Standalone Workflow
+
+Codex Bridge bundles its delegation and hybrid review workflows. For a quick single-file tweak, AGY edits directly and runs a targeted check. For cross-file work that Codex Bridge owns, AGY inspects the code and any existing `.agents/wiki/`, announces the handoff in one line, and gives Codex a brief with acceptance criteria and reuse constraints. AGY waits through `waitCommand`, verifies the affected paths, and independently reviews Codex-authored changes from a different model family. AGY-authored cross-file changes use `codex_review` for independent review. Either path allows at most two targeted fix attempts.
+
+```mermaid
+flowchart TD
+    A["Coding request"] --> B{"Which workflow owns it?"}
+    B -->|"Quick single-file tweak"| C["AGY edit and local check"]
+    B -->|"Cross-file work delegated to Codex"| D["Inspect, delegate, and wait"]
+    D --> E["Bounded verification and AGY review"]
+    B -->|"AGY-authored cross-file work"| I["Bounded verification and Codex review"]
+    B -->|"Explicit /codex-swarm"| F["Align product boundaries and run hybrid Swarm"]
+    F --> G["One integration gate and cross-family review"]
+    B -->|"Existing workflow takes ownership"| H["Follow the owning workflow"]
+```
+
+In hybrid mode, reviewers require evidence for blocking findings and sign off on the exact integrated revision. AGY reuses sign-off that already covers every change on that revision across model families.
+
+## Diagnostics
+
+From the plugin directory, run:
+
+```bash
+node bin/doctor.mjs
+node bin/doctor.mjs --json
+```
+
+The doctor reports Node support, the resolved Codex executable and a two-second version probe, top-level model and reasoning defaults from `~/.codex/config.toml`, and a boolean for `auth.json` presence. The storage check uses filesystem access to estimate writability at the default job directory or its nearest existing parent. It also reports `absent`, `enabled`, or `disabled` for Swarm Forge using local manifests and AGY settings. Exit code `1` indicates unsupported Node, an unavailable or unusable Codex CLI, or inaccessible job storage.
+
+The root `hooks.json` runs `scripts/session-start.mjs` at session start with a five-second limit. It does read-only binary discovery and injects one setup hint when Codex is missing. A successful discovery returns `{}` to keep the conversation context clear. Unexpected hook errors also return `{}`.
+
+---
+
 ## How to Use
 
 Once enabled, just talk to your Antigravity agent naturally or invoke the bundled skills:
@@ -73,7 +106,7 @@ Request an end-of-task review against uncommitted changes, a base branch, or a s
 Explicitly launch a hybrid Swarm where frontend/UI slices default to Gemini 4, backend/refactor/debugging slices run on Codex Thin Proxy Workers (`codex-author-*`), and cross-family reviewers inspect the integrated diff — with live logs and verdicts visible directly in the native Swarm UI:
 > `/codex-swarm Build the audit-log filter UI (Gemini) and query API + indexes (Codex), then run cross-family review.`
 
-You can override any role inline (for example: `/codex-swarm Have Codex handle the refactor and use Claude/Gemini as reviewer`, or `/codex-swarm Use Codex as the reviewer for this feature`).
+You can override any role inline (for example: `/codex-swarm Have Codex handle the refactor and use Claude/Gemini as reviewer`, or `/codex-swarm Have Gemini implement this feature and Codex review it`).
 
 ---
 
@@ -84,6 +117,7 @@ codex-bridge/
 ├── plugin.json                    # Antigravity plugin manifest & starter prompts
 ├── mcp_config.json                # Stdio MCP server registration (`codex-bridge_codex`)
 ├── package.json                   # Zero-dependency ESM package definition
+├── hooks.json                     # AGY SessionStart hook (five-second limit)
 ├── assets/
 │   └── logo.svg                   # 256x256 inline SVG plugin icon
 ├── rules/
@@ -92,7 +126,10 @@ codex-bridge/
 │   ├── codex-collab/SKILL.md      # SOP for discuss, delegate, review & Proxy Worker bridge
 │   └── codex-swarm/SKILL.md       # Explicit `/codex-swarm` hybrid Swarm coordinator skill
 ├── bin/
+│   ├── doctor.mjs                 # Local environment diagnostics
 │   └── wait-job.mjs               # Zero-polling background job waiter with incremental live logs
+├── scripts/
+│   └── session-start.mjs          # Read-only startup hint for a missing Codex binary
 ├── src/
 │   ├── mcp/
 │   │   └── server.mjs             # Zero-dependency Stdio MCP server exposing 6 tools
@@ -100,11 +137,13 @@ codex-bridge/
 │       ├── codex-bin.mjs          # Cross-platform Codex CLI binary auto-discovery
 │       ├── job-store.mjs          # Job persistence, sandbox pinning, Windows shim & POSIX pgid kill
 │       └── jsonl-parser.mjs       # Fault-tolerant Codex `--json` event & file-change parser
-└── test/                          # Built-in `node:test` unit & integration test suite (36 tests)
+└── test/                          # Built-in `node:test` unit and integration tests
     ├── codex-bin.test.mjs
+    ├── doctor.test.mjs
     ├── job-store.test.mjs
     ├── jsonl-parser.test.mjs
     ├── mcp-server.test.mjs
+    ├── session-start.test.mjs
     └── wait-job.test.mjs
 ```
 
@@ -129,7 +168,7 @@ codex-bridge/
 
 1. **Standalone (without `swarm-forge`)**: Use Codex directly for discussions, async coding delegation, read-only reviews, or invoke `/codex-swarm` on top of native Antigravity `/swarm`.
 2. **Alongside unmodified upstream `swarm-forge` (enabled)**:
-   - Ordinary requests retain upstream `swarm-forge` default routing with no rule fight.
+   - Ordinary requests and natural-language Swarm requests (such as `用 swarm 推进`), plus `/swarm-delivery`, retain upstream routing.
    - Invoke `/codex-swarm` whenever you want a hybrid Gemini + Codex Swarm; it reads and maintains the same workspace `.agents/wiki/` knowledge base (keeping AGY `scout` / `wiki` in charge of `.agents/wiki/**` and preventing duplicate end-of-task reviews on already-reviewed revisions).
 3. **With `swarm-forge` installed but disabled**: Operates identically to Standalone mode.
 
@@ -140,7 +179,7 @@ codex-bridge/
 | Environment Variable | Description |
 | :--- | :--- |
 | `CODEX_BIN` | Optional absolute path to pin a specific `codex` executable. |
-| `CODEX_BRIDGE_DATA_DIR` | Optional override for job metadata/log storage (defaults to `${PLUGIN_DATA}` passed by AGY, falling back to `~/.gemini/antigravity/plugin_data/codex-bridge`). |
+| `CODEX_BRIDGE_DATA_DIR` | Override for fallback job storage. The MCP server uses `${PLUGIN_DATA}` when AGY supplies it. Otherwise it uses this override or `~/.gemini/antigravity/plugin_data/codex-bridge`. The doctor checks the fallback. |
 
 ---
 

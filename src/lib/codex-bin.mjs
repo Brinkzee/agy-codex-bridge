@@ -22,12 +22,13 @@ export function pickBestPathCandidate(candidates, platform = process.platform) {
   return cleaned[0];
 }
 
-function defaultPathLookup(platform) {
+function defaultPathLookup(platform, timeout) {
   try {
     const cmd = platform === 'win32' ? 'where.exe' : 'which';
     const raw = execFileSync(cmd, ['codex'], {
       encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore']
+      stdio: ['ignore', 'pipe', 'ignore'],
+      ...(timeout ? { timeout, killSignal: 'SIGKILL', windowsHide: true } : {})
     });
     return pickBestPathCandidate(raw.split(/\r?\n/), platform);
   } catch {
@@ -44,6 +45,8 @@ function parseCodexCliPathFromToml(content) {
   return quote === '"' ? rawVal.replace(/\\\\/g, '\\') : rawVal;
 }
 
+export class CodexBinaryNotFoundError extends Error {}
+
 export function resolveCodexBinary(options = {}) {
   const env = options.env ?? process.env;
   const platform = options.platform ?? process.platform;
@@ -51,7 +54,7 @@ export function resolveCodexBinary(options = {}) {
   const existsSync = options.existsSync ?? fs.existsSync;
   const readFileSync = options.readFileSync ?? ((p) => fs.readFileSync(p, 'utf8'));
   const readdirSync = options.readdirSync ?? ((p) => fs.readdirSync(p));
-  const pathLookup = options.pathLookup ?? (() => defaultPathLookup(platform));
+  const pathLookup = options.pathLookup ?? (() => defaultPathLookup(platform, options.pathLookupTimeoutMs));
   const windowsAppsDir = options.windowsAppsDir ?? 'C:\\Program Files\\WindowsApps';
 
   const envBin = (env.CODEX_BIN || '').trim();
@@ -98,7 +101,7 @@ export function resolveCodexBinary(options = {}) {
     }
   }
 
-  throw new Error(
+  throw new CodexBinaryNotFoundError(
     'Unable to locate Codex CLI executable. Set CODEX_BIN env var, install `@openai/codex` globally, or verify Codex Desktop installation.'
   );
 }
